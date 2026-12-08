@@ -1,6 +1,7 @@
 package com.g2rain.agent.studio.enums;
 
 import com.g2rain.common.exception.ErrorCode;
+import com.g2rain.common.exception.ErrorKind;
 
 /**
  * Agent Studio 错误码。
@@ -16,22 +17,27 @@ public enum StudioErrorCode implements ErrorCode {
     /**
      * 发布时期望的发布修订号与当前不一致。
      */
-    SKILL_MODIFIED("agent_studio.40001", "技能已被修改：期望修订号 {0:expected}，当前 {1:actual}"),
+    SKILL_MODIFIED("agent_studio.40001", ErrorKind.CONFLICT, "技能已被修改：期望修订号 {0:expected}，当前 {1:actual}"),
 
     /**
      * 修订当前状态不允许该操作。
      */
-    REVISION_STATUS_INVALID("agent_studio.40002", "修订状态不允许该操作：{0:revisionId}"),
+    REVISION_STATUS_INVALID("agent_studio.40002", ErrorKind.INVALID_ARGUMENT, "修订状态不允许该操作：{0:revisionId}"),
 
     /**
      * 修订所属技能不属于指定数字员工。
      */
-    REVISION_AGENT_MISMATCH("agent_studio.40003", "修订不属于该数字员工：{0:revisionId}");
+    REVISION_AGENT_MISMATCH("agent_studio.40003", ErrorKind.INVALID_ARGUMENT, "修订不属于该数字员工：{0:revisionId}");
 
     /**
      * 形如 {@code agent_studio.4xxxx} 的错误编码。
      */
     private final String code;
+
+    /**
+     * 语义类别。
+     */
+    private final ErrorKind kind;
 
     /**
      * 消息模板，支持 {@code {0:param}} 顺序占位符。
@@ -42,10 +48,12 @@ public enum StudioErrorCode implements ErrorCode {
      * 构造错误码。
      *
      * @param code            错误码
+     * @param kind            语义类别
      * @param messageTemplate 消息模板
      */
-    StudioErrorCode(String code, String messageTemplate) {
+    StudioErrorCode(String code, ErrorKind kind, String messageTemplate) {
         this.code = code;
+        this.kind = kind;
         this.messageTemplate = messageTemplate;
     }
 
@@ -57,6 +65,16 @@ public enum StudioErrorCode implements ErrorCode {
     @Override
     public String code() {
         return code;
+    }
+
+    /**
+     * 返回语义类别。
+     *
+     * @return 错误类别
+     */
+    @Override
+    public ErrorKind kind() {
+        return kind;
     }
 
     /**
