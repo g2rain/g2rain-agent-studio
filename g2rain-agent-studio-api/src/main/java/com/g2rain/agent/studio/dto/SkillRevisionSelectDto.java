@@ -87,10 +87,4 @@ public class SkillRevisionSelectDto extends BaseSelectListDto {
      */
     @Schema(description = "快照：执行契约")
     private String skillContract;
-
-    /**
-     * 快照：绑定的业务工具名数组
-     */
-    @Schema(description = "快照：绑定的业务工具名数组")
-    private String toolNames;
 }

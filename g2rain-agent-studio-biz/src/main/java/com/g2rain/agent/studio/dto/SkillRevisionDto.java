@@ -103,11 +103,4 @@ public class SkillRevisionDto extends BaseDto {
     @Size(max = 1073741824)
     @Schema(description = "快照：执行契约", maxLength = 1073741824)
     private String skillContract;
-
-    /**
-     * 快照：绑定的业务工具名数组
-     */
-    @Size(max = 1073741824)
-    @Schema(description = "快照：绑定的业务工具名数组", maxLength = 1073741824)
-    private String toolNames;
 }

@@ -3,16 +3,12 @@ package com.g2rain.agent.studio.service.impl;
 import com.g2rain.agent.studio.converter.SkillRevisionConverter;
 import com.g2rain.agent.studio.dao.SkillProfileDao;
 import com.g2rain.agent.studio.dao.SkillRevisionDao;
-import com.g2rain.agent.studio.dao.SkillToolBindingDao;
 import com.g2rain.agent.studio.dao.po.SkillProfilePo;
 import com.g2rain.agent.studio.dao.po.SkillRevisionPo;
-import com.g2rain.agent.studio.dao.po.SkillToolBindingPo;
 import com.g2rain.agent.studio.dto.CreateSkillRevisionDraftDto;
 import com.g2rain.agent.studio.dto.PublishSkillRevisionDto;
 import com.g2rain.agent.studio.dto.SkillRevisionDto;
 import com.g2rain.agent.studio.dto.SkillRevisionSelectDto;
-import com.g2rain.agent.studio.dto.SkillToolBindingSelectDto;
-import com.g2rain.agent.studio.enums.EnabledFlag;
 import com.g2rain.agent.studio.enums.RevisionOrigin;
 import com.g2rain.agent.studio.enums.RevisionStatus;
 import com.g2rain.agent.studio.enums.StudioErrorCode;
@@ -21,14 +17,10 @@ import com.g2rain.agent.studio.vo.SkillRevisionVo;
 import com.g2rain.common.exception.BusinessException;
 import com.g2rain.common.exception.SystemErrorCode;
 import com.g2rain.common.id.IdGenerator;
-import com.g2rain.common.json.JsonCodec;
-import com.g2rain.common.json.JsonCodecFactory;
 import com.g2rain.common.model.PageData;
 import com.g2rain.common.model.PageSelectListDto;
 import com.g2rain.common.utils.Asserts;
-import com.g2rain.common.utils.Collections;
 import com.g2rain.common.utils.Moments;
-import com.g2rain.common.utils.Strings;
 import com.g2rain.common.validation.Validations;
 import com.g2rain.mybatis.pagination.PageContext;
 import com.g2rain.mybatis.pagination.model.Page;
@@ -38,14 +30,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.type.TypeReference;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Skill 修订表服务实现类
@@ -56,16 +44,11 @@ import java.util.Set;
 @Service(value = "skillRevisionServiceImpl")
 public class SkillRevisionServiceImpl implements SkillRevisionService {
 
-    private static final JsonCodec JSON = JsonCodecFactory.instance();
-
     @Resource(name = "skillRevisionDao")
     private SkillRevisionDao skillRevisionDao;
 
     @Resource(name = "skillProfileDao")
     private SkillProfileDao skillProfileDao;
-
-    @Resource(name = "skillToolBindingDao")
-    private SkillToolBindingDao skillToolBindingDao;
 
     private IdGenerator idGenerator;
 
@@ -146,7 +129,7 @@ public class SkillRevisionServiceImpl implements SkillRevisionService {
 
         skillRevisionDao.supersedePublished(skillId);
         int nextNo = skillRevisionDao.selectMaxRevisionNo(skillId) + 1;
-        SkillRevisionPo row = newPublished(skill, loadToolNames(skillId), nextNo, RevisionOrigin.MANUAL, null);
+        SkillRevisionPo row = newPublished(skill, nextNo, RevisionOrigin.MANUAL, null);
         Asserts.greaterThan(skillRevisionDao.insert(row), 0, SystemErrorCode.CREATE_DATA_ERROR);
     }
 
@@ -175,9 +158,6 @@ public class SkillRevisionServiceImpl implements SkillRevisionService {
         draft.setSemanticDesc(Objects.nonNull(dto.getSemanticDesc()) ? dto.getSemanticDesc() : published.getSemanticDesc());
         draft.setSkillManual(Objects.nonNull(dto.getSkillManual()) ? dto.getSkillManual() : published.getSkillManual());
         draft.setSkillContract(Objects.nonNull(dto.getSkillContract()) ? dto.getSkillContract() : published.getSkillContract());
-        draft.setToolNames(Objects.nonNull(dto.getToolNames())
-            ? JSON.obj2str(dto.getToolNames())
-            : published.getToolNames());
         draft.setStatus(RevisionStatus.DRAFT.name());
         draft.setOrigin(RevisionOrigin.CANDIDATE.name());
         draft.setBaseRevisionNo(published.getRevisionNo());
@@ -253,19 +233,17 @@ public class SkillRevisionServiceImpl implements SkillRevisionService {
         applySnapshot(skill, source);
         skillRevisionDao.supersedePublished(source.getSkillId());
         int nextNo = skillRevisionDao.selectMaxRevisionNo(source.getSkillId()) + 1;
-        SkillRevisionPo row = newPublished(skill, parseToolNames(source.getToolNames()), nextNo,
-            RevisionOrigin.ROLLBACK, source.getNote());
+        SkillRevisionPo row = newPublished(skill, nextNo, RevisionOrigin.ROLLBACK, source.getNote());
         // 快照内容以历史修订为准（内存中的 skill 行尚未刷新）
         row.setSkillName(source.getSkillName());
         row.setSemanticDesc(source.getSemanticDesc());
         row.setSkillManual(source.getSkillManual());
         row.setSkillContract(source.getSkillContract());
-        row.setToolNames(source.getToolNames());
         Asserts.greaterThan(skillRevisionDao.insert(row), 0, SystemErrorCode.CREATE_DATA_ERROR);
     }
 
     /**
-     * 把修订快照写回技能与工具绑定；不触发保存留痕。
+     * 把修订快照写回技能；不触发保存留痕。
      *
      * @param skill    已锁定的技能行
      * @param revision 快照来源
@@ -279,64 +257,18 @@ public class SkillRevisionServiceImpl implements SkillRevisionService {
         update.setSkillContract(revision.getSkillContract());
         update.setUpdateTime(Moments.now());
         Asserts.greaterThan(skillProfileDao.update(update), 0, SystemErrorCode.UPDATE_DATA_ERROR, skill.getId());
-
-        List<String> wanted = parseToolNames(revision.getToolNames());
-        replaceToolBindings(skill, wanted);
-    }
-
-    /**
-     * 按快照整体替换工具绑定：多出来的删掉，少的补上。
-     *
-     * @param skill  技能
-     * @param wanted 目标工具名
-     */
-    private void replaceToolBindings(SkillProfilePo skill, List<String> wanted) {
-        SkillToolBindingSelectDto select = new SkillToolBindingSelectDto();
-        select.setSkillId(skill.getId());
-        List<SkillToolBindingPo> current = skillToolBindingDao.selectList(select);
-        Set<String> wantedSet = new HashSet<>(wanted);
-        Set<String> existing = new HashSet<>();
-
-        for (SkillToolBindingPo binding : current) {
-            if (wantedSet.contains(binding.getToolName())) {
-                existing.add(binding.getToolName());
-                continue;
-            }
-
-            skillToolBindingDao.delete(binding.getId());
-        }
-
-        LocalDateTime now = Moments.now();
-        for (String toolName : wanted) {
-            if (existing.contains(toolName) || Strings.isBlank(toolName)) {
-                continue;
-            }
-
-            SkillToolBindingPo row = new SkillToolBindingPo();
-            row.setId(idGenerator.generateId());
-            row.setOrganId(skill.getOrganId());
-            row.setSkillId(skill.getId());
-            row.setToolName(toolName);
-            row.setEnabledFlag(EnabledFlag.YES.getCode());
-            row.setDeleteFlag(Boolean.FALSE);
-            row.setCreateTime(now);
-            row.setUpdateTime(now);
-            row.setVersion(0);
-            Asserts.greaterThan(skillToolBindingDao.insert(row), 0, SystemErrorCode.CREATE_DATA_ERROR);
-        }
     }
 
     /**
      * 组装一条发布修订行。
      *
-     * @param skill     技能
-     * @param toolNames 工具名
+     * @param skill      技能
      * @param revisionNo 修订号
-     * @param origin    来源
-     * @param note      说明；可空
+     * @param origin     来源
+     * @param note       说明；可空
      * @return 待插入行
      */
-    private SkillRevisionPo newPublished(SkillProfilePo skill, List<String> toolNames, int revisionNo,
+    private SkillRevisionPo newPublished(SkillProfilePo skill, int revisionNo,
                                          RevisionOrigin origin, @Nullable String note) {
         SkillRevisionPo row = new SkillRevisionPo();
         row.setId(idGenerator.generateId());
@@ -347,7 +279,6 @@ public class SkillRevisionServiceImpl implements SkillRevisionService {
         row.setSemanticDesc(skill.getSemanticDesc());
         row.setSkillManual(skill.getSkillManual());
         row.setSkillContract(skill.getSkillContract());
-        row.setToolNames(JSON.obj2str(toolNames));
         row.setStatus(RevisionStatus.PUBLISHED.name());
         row.setOrigin(origin.name());
         row.setNote(note);
@@ -357,44 +288,5 @@ public class SkillRevisionServiceImpl implements SkillRevisionService {
         row.setUpdateTime(now);
         row.setVersion(0);
         return row;
-    }
-
-    /**
-     * 读取技能全部绑定工具名。
-     *
-     * @param skillId 技能主键
-     * @return 工具名列表
-     */
-    private List<String> loadToolNames(Long skillId) {
-        SkillToolBindingSelectDto select = new SkillToolBindingSelectDto();
-        select.setSkillId(skillId);
-        List<SkillToolBindingPo> bindings = skillToolBindingDao.selectList(select);
-        if (Collections.isEmpty(bindings)) {
-            return List.of();
-        }
-
-        List<String> names = new ArrayList<>(bindings.size());
-        for (SkillToolBindingPo binding : bindings) {
-            if (Strings.isNotBlank(binding.getToolName())) {
-                names.add(binding.getToolName());
-            }
-        }
-        return names;
-    }
-
-    /**
-     * 解析快照中的工具名 JSON。
-     *
-     * @param json 工具名数组 JSON；可空
-     * @return 工具名列表
-     */
-    private List<String> parseToolNames(@Nullable String json) {
-        if (Strings.isBlank(json)) {
-            return List.of();
-        }
-
-        List<String> names = JSON.str2obj(json, new TypeReference<List<String>>() {
-        });
-        return Objects.requireNonNullElse(names, List.of());
     }
 }

@@ -91,12 +91,6 @@ public class SkillRevisionVo extends BaseVo {
     private String skillContract;
 
     /**
-     * 快照：绑定的业务工具名数组
-     */
-    @Schema(description = "快照：绑定的业务工具名数组")
-    private String toolNames;
-
-    /**
      * 逻辑删除标记[0:未删除, 1:已删除]
      */
     @Schema(description = "删除标识（0 未删除，1 已删除）", example = "false")

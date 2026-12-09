@@ -5,17 +5,13 @@ import com.g2rain.agent.studio.dao.AgentProfileDao;
 import com.g2rain.agent.studio.dao.AgentSessionBindingDao;
 import com.g2rain.agent.studio.dao.SkillProfileDao;
 import com.g2rain.agent.studio.dao.SkillRevisionDao;
-import com.g2rain.agent.studio.dao.SkillToolBindingDao;
 import com.g2rain.agent.studio.dao.po.AgentProfilePo;
 import com.g2rain.agent.studio.dao.po.SkillProfilePo;
 import com.g2rain.agent.studio.dao.po.SkillRevisionPo;
-import com.g2rain.agent.studio.dao.po.SkillToolBindingPo;
 import com.g2rain.agent.studio.dto.AgentProfileDto;
 import com.g2rain.agent.studio.dto.AgentProfileSelectDto;
 import com.g2rain.agent.studio.dto.SkillProfileSelectDto;
-import com.g2rain.agent.studio.dto.SkillToolBindingSelectDto;
 import com.g2rain.agent.studio.dto.UpdateStatusDto;
-import com.g2rain.agent.studio.enums.EnabledFlag;
 import com.g2rain.agent.studio.enums.ResourceStatus;
 import com.g2rain.agent.studio.enums.ResourceType;
 import com.g2rain.agent.studio.enums.StudioErrorCode;
@@ -43,22 +39,19 @@ import com.g2rain.common.web.PrincipalContextHolder;
 import com.g2rain.mybatis.pagination.PageContext;
 import com.g2rain.mybatis.pagination.model.Page;
 import jakarta.annotation.Resource;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.type.TypeReference;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -72,11 +65,13 @@ public class AgentProfileServiceImpl implements AgentProfileService {
 
     private static final JsonCodec JSON = JsonCodecFactory.instance();
 
+    /**
+     * 执行契约中工具清单对象的键名。
+     */
+    private static final String CONTRACT_TOOLS = "tools";
+
     @Resource(name = "agentProfileDao")
     private AgentProfileDao agentProfileDao;
-
-    @Resource(name = "skillToolBindingDao")
-    private SkillToolBindingDao skillToolBindingDao;
 
     @Resource(name = "skillProfileDao")
     private SkillProfileDao skillProfileDao;
@@ -293,25 +288,6 @@ public class AgentProfileServiceImpl implements AgentProfileService {
         List<SkillProfilePo> skillProfiles = loadActiveSkills(agentId);
         List<AgentBundleVo.SkillBriefVo> skills = List.of();
         if (Collections.isNotEmpty(skillProfiles)) {
-            Set<Long> skillIds = skillProfiles.stream()
-                .map(SkillProfilePo::getId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toCollection(HashSet::new));
-            SkillToolBindingSelectDto toolSelect = new SkillToolBindingSelectDto();
-            toolSelect.setSkillIds(skillIds);
-            toolSelect.setEnabledFlag(EnabledFlag.YES.getCode());
-            var toolBindings = skillToolBindingDao.selectListWithoutIsolation(toolSelect);
-
-            Map<Long, List<AgentBundleVo.ToolBriefVo>> toolsBySkill = toolBindings.stream()
-                .collect(Collectors.groupingBy(
-                    SkillToolBindingPo::getSkillId,
-                    Collectors.mapping(b -> {
-                        AgentBundleVo.ToolBriefVo t = new AgentBundleVo.ToolBriefVo();
-                        t.setToolName(b.getToolName());
-                        return t;
-                    }, Collectors.toList())
-                ));
-
             skills = skillProfiles.stream()
                 .map(skill -> {
                     AgentBundleVo.SkillBriefVo brief = new AgentBundleVo.SkillBriefVo();
@@ -320,7 +296,7 @@ public class AgentProfileServiceImpl implements AgentProfileService {
                     brief.setSemanticDesc(skill.getSemanticDesc());
                     brief.setSkillManual(skill.getSkillManual());
                     brief.setSkillContract(skill.getSkillContract());
-                    brief.setTools(toolsBySkill.getOrDefault(skill.getId(), List.of()));
+                    brief.setTools(toolsFromContract(skill.getSkillContract()));
                     return brief;
                 })
                 .toList();
@@ -358,15 +334,7 @@ public class AgentProfileServiceImpl implements AgentProfileService {
             throw new BusinessException(StudioErrorCode.REVISION_AGENT_MISMATCH, skillRevisionId);
         }
 
-        List<AgentBundleVo.ToolBriefVo> tools = new ArrayList<>();
-        for (String toolName : parseToolNames(revision.getToolNames())) {
-            if (Strings.isBlank(toolName)) {
-                continue;
-            }
-            AgentBundleVo.ToolBriefVo tool = new AgentBundleVo.ToolBriefVo();
-            tool.setToolName(toolName);
-            tools.add(tool);
-        }
+        List<AgentBundleVo.ToolBriefVo> tools = toolsFromContract(revision.getSkillContract());
 
         List<AgentBundleVo.SkillBriefVo> skills = new ArrayList<>(bundle.getSkills().size());
         boolean replaced = false;
@@ -397,19 +365,36 @@ public class AgentProfileServiceImpl implements AgentProfileService {
     }
 
     /**
-     * 解析修订快照中的工具名 JSON。
+     * 从执行契约的 {@code tools} 对象取键，按原顺序组装能力包工具清单；契约为空或没有 tools 对象时返回空列表。
      *
-     * @param json 工具名数组 JSON；可空
-     * @return 工具名列表
+     * @param contractJson 执行契约；可空
+     * @return ToolBrief 列表
      */
-    private List<String> parseToolNames(String json) {
-        if (Strings.isBlank(json)) {
+    private List<AgentBundleVo.ToolBriefVo> toolsFromContract(@Nullable String contractJson) {
+        if (Strings.isBlank(contractJson)) {
             return List.of();
         }
 
-        List<String> names = JSON.str2obj(json, new TypeReference<List<String>>() {
-        });
-        return Objects.requireNonNullElse(names, List.of());
+        Map<String, Object> root = JSON.str2map(contractJson);
+        if (Objects.isNull(root)) {
+            return List.of();
+        }
+
+        Object toolsNode = root.get(CONTRACT_TOOLS);
+        if (!(toolsNode instanceof Map<?, ?> toolsMap)) {
+            return List.of();
+        }
+
+        List<AgentBundleVo.ToolBriefVo> briefs = new ArrayList<>(toolsMap.size());
+        for (Object key : toolsMap.keySet()) {
+            String name = key.toString();
+            if (Strings.isNotBlank(name)) {
+                AgentBundleVo.ToolBriefVo brief = new AgentBundleVo.ToolBriefVo();
+                brief.setToolName(name);
+                briefs.add(brief);
+            }
+        }
+        return briefs;
     }
 
     /**
@@ -500,7 +485,7 @@ public class AgentProfileServiceImpl implements AgentProfileService {
     }
 
     /**
-     * 删除智能体：级联删除其下 Skill、各 Skill 的 Tool 绑定及会话绑定。
+     * 删除智能体：级联删除其下 Skill 及会话绑定。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -508,7 +493,6 @@ public class AgentProfileServiceImpl implements AgentProfileService {
         AgentProfilePo existing = agentProfileDao.selectById(id);
         Asserts.isTrue(Objects.nonNull(existing), SystemErrorCode.DATA_NOT_EXISTS, id);
 
-        skillToolBindingDao.deleteByAgentId(id);
         skillProfileDao.deleteByAgentId(id);
         agentSessionBindingDao.deleteByAgentId(id);
         return agentProfileDao.delete(id);

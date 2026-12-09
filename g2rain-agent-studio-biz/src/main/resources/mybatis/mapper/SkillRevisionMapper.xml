@@ -22,7 +22,6 @@
         <result column="note" property="note" jdbcType="VARCHAR"/>
         <result column="skill_manual" property="skillManual" jdbcType="LONGVARCHAR"/>
         <result column="skill_contract" property="skillContract" jdbcType="LONGVARCHAR"/>
-        <result column="tool_names" property="toolNames" jdbcType="LONGVARCHAR"/>
         <!-- deleteFlag字段（如果存在） -->
         <result column="delete_flag" property="deleteFlag" jdbcType="TINYINT"/>
         <!-- version字段（如果存在） -->
@@ -98,10 +97,6 @@
                         skill_contract
                         <include refid="directionClause"/>
                     </when>
-                    <when test="item.column == 'toolNames'">
-                        tool_names
-                        <include refid="directionClause"/>
-                    </when>
                 </choose>
             </foreach>
         </trim>
@@ -115,7 +110,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note, skill_manual, skill_contract, tool_names,
+        organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note, skill_manual, skill_contract,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -126,7 +121,7 @@
         <!-- 基础字段值 -->
         #{createTime, jdbcType=TIMESTAMP}, #{updateTime, jdbcType=TIMESTAMP},
         <!-- 业务字段值 -->
-        #{organId, jdbcType=BIGINT}, #{skillId, jdbcType=BIGINT}, #{revisionNo, jdbcType=INTEGER}, #{skillName, jdbcType=VARCHAR}, #{semanticDesc, jdbcType=VARCHAR}, #{status, jdbcType=VARCHAR}, #{origin, jdbcType=VARCHAR}, #{baseRevisionNo, jdbcType=INTEGER}, #{note, jdbcType=VARCHAR}, #{skillManual, jdbcType=LONGVARCHAR}, #{skillContract, jdbcType=LONGVARCHAR}, #{toolNames, jdbcType=LONGVARCHAR},
+        #{organId, jdbcType=BIGINT}, #{skillId, jdbcType=BIGINT}, #{revisionNo, jdbcType=INTEGER}, #{skillName, jdbcType=VARCHAR}, #{semanticDesc, jdbcType=VARCHAR}, #{status, jdbcType=VARCHAR}, #{origin, jdbcType=VARCHAR}, #{baseRevisionNo, jdbcType=INTEGER}, #{note, jdbcType=VARCHAR}, #{skillManual, jdbcType=LONGVARCHAR}, #{skillContract, jdbcType=LONGVARCHAR},
         <!-- deleteFlag字段值（如果存在，设置默认值为0） -->
         0,
         <!-- version字段值（如果存在，设置默认值为0） -->
@@ -176,9 +171,6 @@
             <if test="skillContract != null">
                 skill_contract = #{skillContract, jdbcType=LONGVARCHAR},
             </if>
-            <if test="toolNames != null">
-                tool_names = #{toolNames, jdbcType=LONGVARCHAR},
-            </if>
             <!-- version字段更新（如果存在，版本号自增） -->
             version = version + 1
         </set>
@@ -193,7 +185,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note, skill_manual, skill_contract, tool_names,
+        organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note, skill_manual, skill_contract,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -212,7 +204,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note, skill_manual, skill_contract, tool_names,
+        organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note, skill_manual, skill_contract,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -288,9 +280,6 @@
             <if test="skillContract != null">
                 AND skill_contract = #{skillContract, jdbcType=LONGVARCHAR}
             </if>
-            <if test="toolNames != null">
-                AND tool_names = #{toolNames, jdbcType=LONGVARCHAR}
-            </if>
             <!-- 过滤已删除的记录 -->
             AND (delete_flag = 0 OR delete_flag IS NULL)
         </where>
@@ -310,7 +299,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note, skill_manual, skill_contract, tool_names,
+        organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note, skill_manual, skill_contract,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -323,7 +312,7 @@
             <!-- 基础字段值 -->
             #{item.createTime, jdbcType=TIMESTAMP}, #{item.updateTime, jdbcType=TIMESTAMP},
             <!-- 业务字段值 -->
-            #{item.organId, jdbcType=BIGINT}, #{item.skillId, jdbcType=BIGINT}, #{item.revisionNo, jdbcType=INTEGER}, #{item.skillName, jdbcType=VARCHAR}, #{item.semanticDesc, jdbcType=VARCHAR}, #{item.status, jdbcType=VARCHAR}, #{item.origin, jdbcType=VARCHAR}, #{item.baseRevisionNo, jdbcType=INTEGER}, #{item.note, jdbcType=VARCHAR}, #{item.skillManual, jdbcType=LONGVARCHAR}, #{item.skillContract, jdbcType=LONGVARCHAR}, #{item.toolNames, jdbcType=LONGVARCHAR},
+            #{item.organId, jdbcType=BIGINT}, #{item.skillId, jdbcType=BIGINT}, #{item.revisionNo, jdbcType=INTEGER}, #{item.skillName, jdbcType=VARCHAR}, #{item.semanticDesc, jdbcType=VARCHAR}, #{item.status, jdbcType=VARCHAR}, #{item.origin, jdbcType=VARCHAR}, #{item.baseRevisionNo, jdbcType=INTEGER}, #{item.note, jdbcType=VARCHAR}, #{item.skillManual, jdbcType=LONGVARCHAR}, #{item.skillContract, jdbcType=LONGVARCHAR},
             <!-- deleteFlag字段值（如果存在，设置默认值为0） -->
             0,
             <!-- version字段值（如果存在，设置默认值为0） -->
@@ -378,9 +367,6 @@
             </if>
             <if test="skillContract != null">
                 skill_contract = #{skillContract, jdbcType=LONGVARCHAR},
-            </if>
-            <if test="toolNames != null">
-                tool_names = #{toolNames, jdbcType=LONGVARCHAR},
             </if>
             <!-- version字段更新（乐观锁版本号自增） -->
             version = version + 1
@@ -441,7 +427,7 @@
         SELECT
         id, create_time, update_time,
         organ_id, skill_id, revision_no, skill_name, semantic_desc, status, origin, base_revision_no, note,
-        skill_manual, skill_contract, tool_names, delete_flag, version
+        skill_manual, skill_contract, delete_flag, version
         FROM skill_revision
         WHERE skill_id = #{skillId, jdbcType=BIGINT}
           AND status = 'PUBLISHED'

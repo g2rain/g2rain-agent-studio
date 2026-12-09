@@ -2,13 +2,10 @@ package com.g2rain.agent.studio.service.impl;
 
 import com.g2rain.agent.studio.dao.SkillProfileDao;
 import com.g2rain.agent.studio.dao.SkillRevisionDao;
-import com.g2rain.agent.studio.dao.SkillToolBindingDao;
 import com.g2rain.agent.studio.dao.po.SkillProfilePo;
 import com.g2rain.agent.studio.dao.po.SkillRevisionPo;
-import com.g2rain.agent.studio.dao.po.SkillToolBindingPo;
 import com.g2rain.agent.studio.dto.CreateSkillRevisionDraftDto;
 import com.g2rain.agent.studio.dto.PublishSkillRevisionDto;
-import com.g2rain.agent.studio.dto.SkillToolBindingSelectDto;
 import com.g2rain.agent.studio.enums.RevisionOrigin;
 import com.g2rain.agent.studio.enums.RevisionStatus;
 import com.g2rain.agent.studio.enums.StudioErrorCode;
@@ -21,8 +18,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,9 +44,6 @@ class SkillRevisionServiceImplTest {
     private SkillProfileDao skillProfileDao;
 
     @Mock
-    private SkillToolBindingDao skillToolBindingDao;
-
-    @Mock
     private IdGenerator idGenerator;
 
     @InjectMocks
@@ -68,8 +60,6 @@ class SkillRevisionServiceImplTest {
         when(skillProfileDao.selectByIdForUpdate(10L)).thenReturn(skill);
         when(skillRevisionDao.supersedePublished(10L)).thenReturn(1);
         when(skillRevisionDao.selectMaxRevisionNo(10L)).thenReturn(1);
-        when(skillToolBindingDao.selectList(any(SkillToolBindingSelectDto.class)))
-            .thenReturn(List.of(binding(10L, "tool.a")));
         when(idGenerator.generateId()).thenReturn(501L);
         when(skillRevisionDao.insert(any(SkillRevisionPo.class))).thenReturn(1);
 
@@ -84,13 +74,13 @@ class SkillRevisionServiceImplTest {
         assertThat(row.getStatus()).isEqualTo(RevisionStatus.PUBLISHED.name());
         assertThat(row.getOrigin()).isEqualTo(RevisionOrigin.MANUAL.name());
         assertThat(row.getSkillName()).isEqualTo("技能A");
-        assertThat(row.getToolNames()).contains("tool.a");
+        assertThat(row.getSkillContract()).isEqualTo(skill.getSkillContract());
     }
 
     @Test
     void createDraft_overridesPublishedFields() {
         SkillProfilePo skill = skill(10L, 3L);
-        SkillRevisionPo published = published(200L, 10L, 1, "[\"tool.a\"]");
+        SkillRevisionPo published = published(200L, 10L, 1);
         when(skillProfileDao.selectById(10L)).thenReturn(skill);
         when(skillRevisionDao.selectPublished(10L)).thenReturn(published);
         when(idGenerator.generateId()).thenReturn(601L);
@@ -99,7 +89,7 @@ class SkillRevisionServiceImplTest {
         CreateSkillRevisionDraftDto dto = new CreateSkillRevisionDraftDto();
         dto.setSkillId(10L);
         dto.setSkillName("草稿名");
-        dto.setToolNames(List.of("tool.b"));
+        dto.setSkillContract("{\"version\":\"2.0\",\"tools\":{\"tool.b\":{}}}");
         dto.setNote("候选");
 
         Long draftId = service.createDraft(dto);
@@ -114,7 +104,7 @@ class SkillRevisionServiceImplTest {
         assertThat(draft.getBaseRevisionNo()).isEqualTo(1);
         assertThat(draft.getSkillName()).isEqualTo("草稿名");
         assertThat(draft.getSemanticDesc()).isEqualTo(published.getSemanticDesc());
-        assertThat(draft.getToolNames()).contains("tool.b");
+        assertThat(draft.getSkillContract()).isEqualTo("{\"version\":\"2.0\",\"tools\":{\"tool.b\":{}}}");
         assertThat(draft.getNote()).isEqualTo("候选");
     }
 
@@ -123,7 +113,7 @@ class SkillRevisionServiceImplTest {
         SkillRevisionPo draft = draft(601L, 10L);
         when(skillRevisionDao.selectById(601L)).thenReturn(draft);
         when(skillProfileDao.selectByIdForUpdate(10L)).thenReturn(skill(10L, 3L));
-        when(skillRevisionDao.selectPublished(10L)).thenReturn(published(200L, 10L, 2, "[]"));
+        when(skillRevisionDao.selectPublished(10L)).thenReturn(published(200L, 10L, 2));
 
         PublishSkillRevisionDto dto = new PublishSkillRevisionDto();
         dto.setExpectedRevisionNo(1);
@@ -140,21 +130,14 @@ class SkillRevisionServiceImplTest {
         draft.setSkillName("发布名");
         draft.setSemanticDesc("发布语义");
         draft.setSkillManual("发布手册");
-        draft.setSkillContract("{\"version\":\"1.0\"}");
-        draft.setToolNames("[\"tool.b\"]");
+        draft.setSkillContract("{\"version\":\"1.0\",\"tools\":{\"tool.b\":{}}}");
         SkillProfilePo locked = skill(10L, 3L);
-        SkillRevisionPo published = published(200L, 10L, 1, "[\"tool.a\"]");
-        SkillToolBindingPo oldBinding = binding(10L, "tool.a");
-        oldBinding.setId(88L);
+        SkillRevisionPo published = published(200L, 10L, 1);
 
         when(skillRevisionDao.selectById(601L)).thenReturn(draft);
         when(skillProfileDao.selectByIdForUpdate(10L)).thenReturn(locked);
         when(skillRevisionDao.selectPublished(10L)).thenReturn(published);
         when(skillProfileDao.update(any(SkillProfilePo.class))).thenReturn(1);
-        when(skillToolBindingDao.selectList(any(SkillToolBindingSelectDto.class))).thenReturn(List.of(oldBinding));
-        when(skillToolBindingDao.delete(88L)).thenReturn(1);
-        when(idGenerator.generateId()).thenReturn(701L);
-        when(skillToolBindingDao.insert(any(SkillToolBindingPo.class))).thenReturn(1);
         when(skillRevisionDao.updateStatus(eq(200L), eq(RevisionStatus.PUBLISHED.name()),
             eq(RevisionStatus.SUPERSEDED.name()), isNull())).thenReturn(1);
         when(skillRevisionDao.selectMaxRevisionNo(10L)).thenReturn(1);
@@ -169,11 +152,8 @@ class SkillRevisionServiceImplTest {
         verify(skillProfileDao).update(skillCaptor.capture());
         assertThat(skillCaptor.getValue().getSkillName()).isEqualTo("发布名");
         assertThat(skillCaptor.getValue().getSkillManual()).isEqualTo("发布手册");
-
-        ArgumentCaptor<SkillToolBindingPo> bindingCaptor = ArgumentCaptor.forClass(SkillToolBindingPo.class);
-        verify(skillToolBindingDao).delete(88L);
-        verify(skillToolBindingDao).insert(bindingCaptor.capture());
-        assertThat(bindingCaptor.getValue().getToolName()).isEqualTo("tool.b");
+        assertThat(skillCaptor.getValue().getSkillContract())
+            .isEqualTo("{\"version\":\"1.0\",\"tools\":{\"tool.b\":{}}}");
 
         verify(skillRevisionDao).updateStatus(601L, RevisionStatus.DRAFT.name(),
             RevisionStatus.PUBLISHED.name(), 2);
@@ -183,7 +163,7 @@ class SkillRevisionServiceImplTest {
 
     @Test
     void publish_nonDraft_rejected() {
-        SkillRevisionPo published = published(200L, 10L, 1, "[]");
+        SkillRevisionPo published = published(200L, 10L, 1);
         when(skillRevisionDao.selectById(200L)).thenReturn(published);
 
         PublishSkillRevisionDto dto = new PublishSkillRevisionDto();
@@ -209,21 +189,25 @@ class SkillRevisionServiceImplTest {
 
     @Test
     void rollback_insertsRollbackPublished() {
-        SkillRevisionPo source = published(200L, 10L, 1, "[\"tool.a\"]");
+        SkillRevisionPo source = published(200L, 10L, 1);
         source.setStatus(RevisionStatus.SUPERSEDED.name());
         source.setSkillName("历史名");
+        source.setSkillContract("{\"version\":\"1.0\",\"tools\":{\"tool.a\":{}}}");
         SkillProfilePo locked = skill(10L, 3L);
         when(skillRevisionDao.selectById(200L)).thenReturn(source);
         when(skillProfileDao.selectByIdForUpdate(10L)).thenReturn(locked);
         when(skillProfileDao.update(any(SkillProfilePo.class))).thenReturn(1);
-        when(skillToolBindingDao.selectList(any(SkillToolBindingSelectDto.class))).thenReturn(List.of());
-        when(idGenerator.generateId()).thenReturn(801L, 802L);
-        when(skillToolBindingDao.insert(any(SkillToolBindingPo.class))).thenReturn(1);
+        when(idGenerator.generateId()).thenReturn(801L);
         when(skillRevisionDao.supersedePublished(10L)).thenReturn(1);
         when(skillRevisionDao.selectMaxRevisionNo(10L)).thenReturn(2);
         when(skillRevisionDao.insert(any(SkillRevisionPo.class))).thenReturn(1);
 
         service.rollback(200L);
+
+        ArgumentCaptor<SkillProfilePo> skillCaptor = ArgumentCaptor.forClass(SkillProfilePo.class);
+        verify(skillProfileDao).update(skillCaptor.capture());
+        assertThat(skillCaptor.getValue().getSkillContract())
+            .isEqualTo("{\"version\":\"1.0\",\"tools\":{\"tool.a\":{}}}");
 
         ArgumentCaptor<SkillRevisionPo> captor = ArgumentCaptor.forClass(SkillRevisionPo.class);
         verify(skillRevisionDao).insert(captor.capture());
@@ -232,7 +216,7 @@ class SkillRevisionServiceImplTest {
         assertThat(row.getStatus()).isEqualTo(RevisionStatus.PUBLISHED.name());
         assertThat(row.getRevisionNo()).isEqualTo(3);
         assertThat(row.getSkillName()).isEqualTo("历史名");
-        assertThat(row.getToolNames()).contains("tool.a");
+        assertThat(row.getSkillContract()).isEqualTo(source.getSkillContract());
     }
 
     @Test
@@ -253,11 +237,11 @@ class SkillRevisionServiceImplTest {
         skill.setSkillName("技能A");
         skill.setSemanticDesc("语义");
         skill.setSkillManual("手册");
-        skill.setSkillContract("{\"version\":\"1.0\"}");
+        skill.setSkillContract("{\"version\":\"1.0\",\"tools\":{\"tool.a\":{}}}");
         return skill;
     }
 
-    private static SkillRevisionPo published(Long id, Long skillId, int revisionNo, String toolNames) {
+    private static SkillRevisionPo published(Long id, Long skillId, int revisionNo) {
         SkillRevisionPo row = new SkillRevisionPo();
         row.setId(id);
         row.setOrganId(3L);
@@ -266,26 +250,17 @@ class SkillRevisionServiceImplTest {
         row.setSkillName("技能A");
         row.setSemanticDesc("语义");
         row.setSkillManual("手册");
-        row.setSkillContract("{\"version\":\"1.0\"}");
-        row.setToolNames(toolNames);
+        row.setSkillContract("{\"version\":\"1.0\",\"tools\":{\"tool.a\":{}}}");
         row.setStatus(RevisionStatus.PUBLISHED.name());
         row.setOrigin(RevisionOrigin.MANUAL.name());
         return row;
     }
 
     private static SkillRevisionPo draft(Long id, Long skillId) {
-        SkillRevisionPo row = published(id, skillId, 0, "[]");
+        SkillRevisionPo row = published(id, skillId, 0);
         row.setStatus(RevisionStatus.DRAFT.name());
         row.setOrigin(RevisionOrigin.CANDIDATE.name());
         row.setBaseRevisionNo(1);
         return row;
-    }
-
-    private static SkillToolBindingPo binding(Long skillId, String toolName) {
-        SkillToolBindingPo binding = new SkillToolBindingPo();
-        binding.setSkillId(skillId);
-        binding.setToolName(toolName);
-        binding.setOrganId(3L);
-        return binding;
     }
 }

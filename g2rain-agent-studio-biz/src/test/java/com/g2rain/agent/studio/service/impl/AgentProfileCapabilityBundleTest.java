@@ -3,13 +3,10 @@ package com.g2rain.agent.studio.service.impl;
 import com.g2rain.agent.studio.dao.AgentProfileDao;
 import com.g2rain.agent.studio.dao.SkillProfileDao;
 import com.g2rain.agent.studio.dao.SkillRevisionDao;
-import com.g2rain.agent.studio.dao.SkillToolBindingDao;
 import com.g2rain.agent.studio.dao.po.AgentProfilePo;
 import com.g2rain.agent.studio.dao.po.SkillProfilePo;
 import com.g2rain.agent.studio.dao.po.SkillRevisionPo;
-import com.g2rain.agent.studio.dao.po.SkillToolBindingPo;
 import com.g2rain.agent.studio.dto.SkillProfileSelectDto;
-import com.g2rain.agent.studio.dto.SkillToolBindingSelectDto;
 import com.g2rain.agent.studio.enums.ResourceStatus;
 import com.g2rain.agent.studio.enums.RevisionStatus;
 import com.g2rain.agent.studio.enums.StudioErrorCode;
@@ -29,7 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * 技能包按修订返回。
+ * 技能包按修订返回；工具清单取自执行契约。
  *
  * @author alpha
  * @since 2026/11/25
@@ -44,23 +41,41 @@ class AgentProfileCapabilityBundleTest {
     private SkillProfileDao skillProfileDao;
 
     @Mock
-    private SkillToolBindingDao skillToolBindingDao;
-
-    @Mock
     private SkillRevisionDao skillRevisionDao;
 
     @InjectMocks
     private AgentProfileServiceImpl service;
 
     @Test
-    void selectCapabilityBundle_withRevision_replacesOnlyThatSkill() {
-        SkillProfilePo skillA = skill(10L, 1L, "cms.a", "技能A", "手册A");
-        SkillProfilePo skillB = skill(11L, 1L, "cms.b", "技能B", "手册B");
+    void selectCapabilityBundle_toolsFromContractKeys() {
+        SkillProfilePo skillA = skill(10L, 1L, "cms.a", "技能A", "手册A",
+            "{\"version\":\"1.0\",\"tools\":{\"tool.a\":{},\"tool.b\":{}}}");
+        stubActiveSkills(skillA);
+
+        AgentBundleVo bundle = service.selectCapabilityBundle(1L, null);
+
+        assertThat(bundle.getSkills()).hasSize(1);
+        assertThat(bundle.getSkills().getFirst().getTools()).extracting(AgentBundleVo.ToolBriefVo::getToolName)
+            .containsExactly("tool.a", "tool.b");
+    }
+
+    @Test
+    void selectCapabilityBundle_contractWithoutTools_empty() {
+        SkillProfilePo skillA = skill(10L, 1L, "cms.a", "技能A", "手册A", "{\"version\":\"1.0\"}");
+        stubActiveSkills(skillA);
+
+        AgentBundleVo bundle = service.selectCapabilityBundle(1L, null);
+
+        assertThat(bundle.getSkills().getFirst().getTools()).isEmpty();
+    }
+
+    @Test
+    void selectCapabilityBundle_withRevision_toolsFromRevisionContract() {
+        SkillProfilePo skillA = skill(10L, 1L, "cms.a", "技能A", "手册A",
+            "{\"version\":\"1.0\",\"tools\":{\"tool.a\":{}}}");
+        SkillProfilePo skillB = skill(11L, 1L, "cms.b", "技能B", "手册B",
+            "{\"version\":\"1.0\",\"tools\":{\"tool.b\":{}}}");
         stubActiveSkills(skillA, skillB);
-        SkillToolBindingPo bindingA = binding(10L, "tool.a");
-        SkillToolBindingPo bindingB = binding(11L, "tool.b");
-        when(skillToolBindingDao.selectListWithoutIsolation(any(SkillToolBindingSelectDto.class)))
-            .thenReturn(List.of(bindingA, bindingB));
 
         SkillRevisionPo revision = new SkillRevisionPo();
         revision.setId(900L);
@@ -69,8 +84,7 @@ class AgentProfileCapabilityBundleTest {
         revision.setSkillName("修订名");
         revision.setSemanticDesc("修订语义");
         revision.setSkillManual("修订手册");
-        revision.setSkillContract("{\"version\":\"2.0\"}");
-        revision.setToolNames("[\"tool.x\"]");
+        revision.setSkillContract("{\"version\":\"2.0\",\"tools\":{\"tool.x\":{},\"tool.y\":{}}}");
         revision.setStatus(RevisionStatus.DRAFT.name());
         when(skillRevisionDao.selectById(900L)).thenReturn(revision);
 
@@ -89,9 +103,10 @@ class AgentProfileCapabilityBundleTest {
             .orElseThrow();
         assertThat(overridden.getSkillName()).isEqualTo("修订名");
         assertThat(overridden.getSkillManual()).isEqualTo("修订手册");
-        assertThat(overridden.getSkillContract()).isEqualTo("{\"version\":\"2.0\"}");
+        assertThat(overridden.getSkillContract()).isEqualTo(
+            "{\"version\":\"2.0\",\"tools\":{\"tool.x\":{},\"tool.y\":{}}}");
         assertThat(overridden.getTools()).extracting(AgentBundleVo.ToolBriefVo::getToolName)
-            .containsExactly("tool.x");
+            .containsExactly("tool.x", "tool.y");
 
         AgentBundleVo.SkillBriefVo other = bundle.getSkills().stream()
             .filter(s -> "cms.b".equals(s.getSkillKey()))
@@ -104,11 +119,25 @@ class AgentProfileCapabilityBundleTest {
     }
 
     @Test
-    void selectCapabilityBundle_revisionOfOtherAgent_rejected() {
-        SkillProfilePo skillA = skill(10L, 1L, "cms.a", "技能A", "手册A");
+    void selectCapabilityBundle_afterRollbackContract_toolsFollowContract() {
+        SkillProfilePo skillA = skill(10L, 1L, "cms.a", "技能A", "手册A",
+            "{\"version\":\"1.0\",\"tools\":{\"tool.old\":{}}}");
         stubActiveSkills(skillA);
-        when(skillToolBindingDao.selectListWithoutIsolation(any(SkillToolBindingSelectDto.class)))
-            .thenReturn(List.of());
+
+        AgentBundleVo before = service.selectCapabilityBundle(1L, null);
+        assertThat(before.getSkills().getFirst().getTools()).extracting(AgentBundleVo.ToolBriefVo::getToolName)
+            .containsExactly("tool.old");
+
+        skillA.setSkillContract("{\"version\":\"1.0\",\"tools\":{\"tool.rolled\":{}}}");
+        AgentBundleVo after = service.selectCapabilityBundle(1L, null);
+        assertThat(after.getSkills().getFirst().getTools()).extracting(AgentBundleVo.ToolBriefVo::getToolName)
+            .containsExactly("tool.rolled");
+    }
+
+    @Test
+    void selectCapabilityBundle_revisionOfOtherAgent_rejected() {
+        SkillProfilePo skillA = skill(10L, 1L, "cms.a", "技能A", "手册A", "{\"version\":\"1.0\"}");
+        stubActiveSkills(skillA);
 
         SkillRevisionPo revision = new SkillRevisionPo();
         revision.setId(901L);
@@ -121,28 +150,13 @@ class AgentProfileCapabilityBundleTest {
         agent.setOrganId(3L);
         when(agentProfileDao.selectById(1L)).thenReturn(agent);
 
-        SkillProfilePo otherSkill = skill(20L, 2L, "cms.other", "其他", "手册");
+        SkillProfilePo otherSkill = skill(20L, 2L, "cms.other", "其他", "手册", "{\"version\":\"1.0\"}");
         when(skillProfileDao.selectByIdWithoutIsolation(20L)).thenReturn(otherSkill);
 
         assertThatThrownBy(() -> service.selectCapabilityBundle(1L, 901L))
             .isInstanceOf(BusinessException.class)
             .extracting(ex -> ((BusinessException) ex).getErrorCode())
             .isEqualTo(StudioErrorCode.REVISION_AGENT_MISMATCH.code());
-    }
-
-    @Test
-    void selectCapabilityBundle_withoutRevision_unchanged() {
-        SkillProfilePo skillA = skill(10L, 1L, "cms.a", "技能A", "手册A");
-        stubActiveSkills(skillA);
-        when(skillToolBindingDao.selectListWithoutIsolation(any(SkillToolBindingSelectDto.class)))
-            .thenReturn(List.of(binding(10L, "tool.a")));
-
-        AgentBundleVo bundle = service.selectCapabilityBundle(1L, null);
-
-        assertThat(bundle.getSkills()).hasSize(1);
-        assertThat(bundle.getSkills().getFirst().getSkillName()).isEqualTo("技能A");
-        assertThat(bundle.getSkills().getFirst().getTools()).extracting(AgentBundleVo.ToolBriefVo::getToolName)
-            .containsExactly("tool.a");
     }
 
     private void stubActiveSkills(SkillProfilePo... skills) {
@@ -158,7 +172,8 @@ class AgentProfileCapabilityBundleTest {
             .thenReturn(List.of(skills));
     }
 
-    private static SkillProfilePo skill(Long id, Long agentId, String key, String name, String manual) {
+    private static SkillProfilePo skill(Long id, Long agentId, String key, String name, String manual,
+                                        String contract) {
         SkillProfilePo skill = new SkillProfilePo();
         skill.setId(id);
         skill.setOrganId(3L);
@@ -167,16 +182,9 @@ class AgentProfileCapabilityBundleTest {
         skill.setSkillName(name);
         skill.setSkillManual(manual);
         skill.setSemanticDesc("语义");
-        skill.setSkillContract("{\"version\":\"1.0\"}");
+        skill.setSkillContract(contract);
         skill.setStatus(ResourceStatus.ACTIVE.name());
         skill.setResourceType("PLATFORM");
         return skill;
-    }
-
-    private static SkillToolBindingPo binding(Long skillId, String toolName) {
-        SkillToolBindingPo binding = new SkillToolBindingPo();
-        binding.setSkillId(skillId);
-        binding.setToolName(toolName);
-        return binding;
     }
 }

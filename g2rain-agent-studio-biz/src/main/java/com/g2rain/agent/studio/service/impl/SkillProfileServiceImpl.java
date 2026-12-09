@@ -3,12 +3,10 @@ package com.g2rain.agent.studio.service.impl;
 import com.g2rain.agent.studio.converter.SkillProfileConverter;
 import com.g2rain.agent.studio.dao.AgentProfileDao;
 import com.g2rain.agent.studio.dao.SkillProfileDao;
-import com.g2rain.agent.studio.dao.SkillToolBindingDao;
 import com.g2rain.agent.studio.dao.po.AgentProfilePo;
 import com.g2rain.agent.studio.dao.po.SkillProfilePo;
 import com.g2rain.agent.studio.dto.SkillProfileDto;
 import com.g2rain.agent.studio.dto.SkillProfileSelectDto;
-import com.g2rain.agent.studio.dto.SkillToolBindingSelectDto;
 import com.g2rain.agent.studio.dto.UpdateStatusDto;
 import com.g2rain.agent.studio.enums.ResourceStatus;
 import com.g2rain.agent.studio.service.SkillProfileService;
@@ -48,9 +46,6 @@ public class SkillProfileServiceImpl implements SkillProfileService {
 
     @Resource(name = "agentProfileDao")
     private AgentProfileDao agentProfileDao;
-
-    @Resource(name = "skillToolBindingDao")
-    private SkillToolBindingDao skillToolBindingDao;
 
     @Resource(name = "skillRevisionServiceImpl")
     private SkillRevisionService skillRevisionService;
@@ -128,7 +123,7 @@ public class SkillProfileServiceImpl implements SkillProfileService {
     }
 
     /**
-     * 删除 Skill：级联删除其下 Tool 绑定与修订。
+     * 删除 Skill：级联删除其下修订。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -136,9 +131,6 @@ public class SkillProfileServiceImpl implements SkillProfileService {
         SkillProfilePo existing = skillProfileDao.selectById(id);
         Asserts.isTrue(Objects.nonNull(existing), SystemErrorCode.DATA_NOT_EXISTS, id);
 
-        SkillToolBindingSelectDto toolSelect = new SkillToolBindingSelectDto();
-        toolSelect.setSkillId(id);
-        skillToolBindingDao.selectList(toolSelect).forEach(b -> skillToolBindingDao.delete(b.getId()));
         skillRevisionService.deleteBySkillId(id);
         return skillProfileDao.delete(id);
     }

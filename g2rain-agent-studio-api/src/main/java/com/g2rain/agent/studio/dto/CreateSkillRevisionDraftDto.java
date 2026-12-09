@@ -6,8 +6,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.util.List;
-
 /**
  * 创建技能修订草稿入参。
  *
@@ -50,12 +48,6 @@ public class CreateSkillRevisionDraftDto {
      */
     @Schema(description = "覆盖：执行契约")
     private String skillContract;
-
-    /**
-     * 覆盖：绑定的业务工具名。
-     */
-    @Schema(description = "覆盖：绑定的业务工具名")
-    private List<String> toolNames;
 
     /**
      * 变更说明。
