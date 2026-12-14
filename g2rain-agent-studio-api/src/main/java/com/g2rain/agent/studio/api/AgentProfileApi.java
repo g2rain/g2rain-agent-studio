@@ -12,9 +12,9 @@ import com.g2rain.common.model.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.service.annotation.GetExchange;
 
 import java.util.List;
 
@@ -34,7 +34,7 @@ public interface AgentProfileApi {
      * @param selectDto 查询条件 DTO
      * @return 数据列表
      */
-    @GetMapping("/custom/list")
+    @GetExchange("/custom/list")
     @Operation(summary = "查询自建智能体列表", description = "resourceType 由服务端固定为 CUSTOM，客户端传值无效")
     Result<List<AgentProfileVo>> selectCustomList(AgentProfileSelectDto selectDto);
 
@@ -44,7 +44,7 @@ public interface AgentProfileApi {
      * @param selectDto 查询条件 DTO
      * @return 数据列表
      */
-    @GetMapping("/platform/list")
+    @GetExchange("/platform/list")
     @Operation(summary = "查询平台智能体列表", description = "resourceType 由服务端固定为 PLATFORM，客户端传值无效")
     Result<List<AgentProfileVo>> selectPlatformList(AgentProfileSelectDto selectDto);
 
@@ -53,7 +53,7 @@ public interface AgentProfileApi {
      *
      * @return ACTIVE Agent 摘要列表（含人设段落）
      */
-    @GetMapping("/active_catalog")
+    @GetExchange("/active_catalog")
     @Operation(summary = "查询 ACTIVE 数字员工目录", hidden = true,
         description = "并行拉取 PLATFORM（不隔离）与 CUSTOM（租户隔离）的 ACTIVE 画像，按 agentId 排序")
     Result<List<AgentCatalogItemVo>> selectActiveCatalog();
@@ -63,7 +63,7 @@ public interface AgentProfileApi {
      *
      * @return ACTIVE Agent 选项列表
      */
-    @GetMapping("/options")
+    @GetExchange("/options")
     @Operation(summary = "查询 ACTIVE 数字员工下拉选项",
         description = "并行拉取 PLATFORM（不隔离）与 CUSTOM（租户隔离）的 ACTIVE 画像，仅返回 id 与 agentName")
     Result<List<AgentOptionVo>> selectActiveOptions();
@@ -76,7 +76,7 @@ public interface AgentProfileApi {
      * @param agentId 数字员工标识
      * @return 画像摘要（含 status）；不存在为 null
      */
-    @GetMapping("/{agentId}/resolve")
+    @GetExchange("/{agentId}/resolve")
     @Operation(summary = "解析数字员工画像", hidden = true,
         description = "供 runtime 入口校验：按 id 返回当前会话类型可访问的画像含 status；CUSTOM 租户隔离，PLATFORM 不隔离；不存在或无权访问返回空")
     Result<AgentCatalogItemVo> resolveProfile(@Parameter(description = "数字员工标识") @PathVariable("agentId") Long agentId);
@@ -87,7 +87,7 @@ public interface AgentProfileApi {
      * @param agentId 数字员工标识
      * @return Skill 短目录列表
      */
-    @GetMapping("/{agentId}/skill_digest")
+    @GetExchange("/{agentId}/skill_digest")
     @Operation(summary = "查询 Skill 短目录", hidden = true,
         description = "返回该 Agent 启用绑定的 ACTIVE Skill 短字段（key/name/semanticDesc）")
     Result<List<SkillDigestVo>> selectSkillDigest(@Parameter(description = "数字员工标识") @PathVariable("agentId") Long agentId);
@@ -99,7 +99,7 @@ public interface AgentProfileApi {
      * @param skillRevisionId 可选；给出时用该修订快照替换对应技能
      * @return 能力包；无绑定时 skills 为空列表
      */
-    @GetMapping("/{agentId}/capability_bundle")
+    @GetExchange("/{agentId}/capability_bundle")
     @Operation(summary = "查询数字员工能力包", hidden = true,
         description = "按 agentId 返回启用 Skill 完整字段，tools 挂在各 Skill 下；可选按修订替换单个技能")
     Result<AgentBundleVo> selectCapabilityBundle(
@@ -112,7 +112,7 @@ public interface AgentProfileApi {
      * @param selectDto 查询条件DTO（包含分页参数）
      * @return 分页数据
      */
-    @GetMapping("/custom/page")
+    @GetExchange("/custom/page")
     @Operation(summary = "分页查询自建智能体", description = "resourceType 由服务端固定为 CUSTOM，客户端传值无效")
     Result<PageData<AgentProfileVo>> selectCustomPage(PageSelectListDto<AgentProfileSelectDto> selectDto);
 
@@ -122,7 +122,7 @@ public interface AgentProfileApi {
      * @param selectDto 查询条件DTO（包含分页参数）
      * @return 分页数据
      */
-    @GetMapping("/platform/page")
+    @GetExchange("/platform/page")
     @Operation(summary = "分页查询平台智能体", description = "resourceType 由服务端固定为 PLATFORM，客户端传值无效")
     Result<PageData<AgentProfileVo>> selectPlatformPage(PageSelectListDto<AgentProfileSelectDto> selectDto);
 }
