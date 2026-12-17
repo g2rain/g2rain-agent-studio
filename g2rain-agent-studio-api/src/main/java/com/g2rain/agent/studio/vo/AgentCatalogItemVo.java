@@ -19,6 +19,11 @@ public class AgentCatalogItemVo {
     private Long agentId;
 
     /**
+     * 机构标识
+     */
+    private Long organId;
+
+    /**
      * 数字员工编码
      */
     private String agentCode;
@@ -27,6 +32,11 @@ public class AgentCatalogItemVo {
      * 数字员工名称
      */
     private String agentName;
+
+    /**
+     * 资源类型[PLATFORM:G2rain员工, CUSTOM:租户自定义/安装副本]
+     */
+    private String resourceType;
 
     /**
      * 身份定义
