@@ -433,9 +433,9 @@
         )
     </sql>
 
-    <!-- selectAccessibleList / selectAccessibleListWithoutIsolation：目录与入口校验字段 + 可访问条件 -->
+    <!-- selectAccessibleList / selectAccessibleListWithoutIsolation：目录与入口校验字段（含归属 organ_id / resource_type） + 可访问条件 -->
     <sql id="selectAccessibleListBody">
-        SELECT id, agent_code, agent_name, identity_desc, mission_desc, boundary_desc, style_desc, principle_desc, status
+        SELECT id, organ_id, agent_code, agent_name, resource_type, identity_desc, mission_desc, boundary_desc, style_desc, principle_desc, status
         FROM agent_profile
         <where>
             <if test="id != null">
